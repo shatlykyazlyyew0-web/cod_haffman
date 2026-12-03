@@ -3,12 +3,23 @@
 #include <array>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <iostream>
+#include <queue>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 namespace huffman {
 
 namespace {
+
+struct Node {
+    uint64_t freq;
+    int symbol;  // байт-символ; для внутренних узлов — kNoSymbol
+    int left;
+    int right;
+};
 
 constexpr int kNoSymbol = -1;
 constexpr int kNoChild = -1;
@@ -77,6 +88,70 @@ std::array<uint64_t, 256> count_frequencies(std::ifstream& in, uint64_t& total_s
     return freq;
 }
 
+std::vector<Node> build_tree(const std::array<uint64_t, 256>& freq) {
+    std::vector<Node> tree;
+    // Куча: пара (частота, индекс узла). Индекс делает порядок детерминированным.
+    std::priority_queue<std::pair<uint64_t, int>,
+                        std::vector<std::pair<uint64_t, int>>,
+                        std::greater<>>
+        heap;
+
+    for (int symbol = 0; symbol < 256; ++symbol) {
+        if (freq[symbol] == 0) {
+            continue;
+        }
+        tree.push_back({freq[symbol], symbol, kNoChild, kNoChild});
+        heap.push({freq[symbol], static_cast<int>(tree.size() - 1)});
+    }
+
+    if (tree.empty()) {
+        return tree;  // пустой входной файл
+    }
+
+    if (heap.size() == 1) {
+        // Единственный символ: добавляем фиктивного родителя,
+        // чтобы код состоял хотя бы из одного бита.
+        tree.push_back({tree[0].freq, kNoSymbol, 0, kNoChild});
+        return tree;
+    }
+
+    while (heap.size() > 1) {
+        const auto left_item = heap.top();
+        heap.pop();
+        const auto right_item = heap.top();
+        heap.pop();
+
+        tree.push_back({left_item.first + right_item.first, kNoSymbol,
+                        left_item.second, right_item.second});
+        heap.push({left_item.first + right_item.first,
+                   static_cast<int>(tree.size() - 1)});
+    }
+
+    return tree;
+}
+
+void collect_codes(const std::vector<Node>& tree, int node_index,
+                   std::vector<bool>& path,
+                   std::array<std::vector<bool>, 256>& codes) {
+    const Node& node = tree[node_index];
+
+    if (node.left == kNoChild && node.right == kNoChild) {
+        codes[node.symbol] = path;
+        return;
+    }
+
+    if (node.left != kNoChild) {
+        path.push_back(false);
+        collect_codes(tree, node.left, path, codes);
+        path.pop_back();
+    }
+    if (node.right != kNoChild) {
+        path.push_back(true);
+        collect_codes(tree, node.right, path, codes);
+        path.pop_back();
+    }
+}
+
 }  // namespace
 
 void encode(const std::string& input_path, const std::string& output_path) {
@@ -90,16 +165,15 @@ void encode(const std::string& input_path, const std::string& output_path) {
     const auto freq = count_frequencies(in, original_size);
     in.close();
 
-    uint64_t unique_count = 0;
-    for (uint64_t f : freq) {
-        if (f > 0) {
-            ++unique_count;
-        }
+    const auto tree = build_tree(freq);
+    std::array<std::vector<bool>, 256> codes;
+    if (!tree.empty()) {
+        std::vector<bool> path;
+        collect_codes(tree, static_cast<int>(tree.size() - 1), path, codes);
     }
-    std::cout << "Прочитано " << original_size << " байт, уникальных символов: "
-              << unique_count << "\n";
-    // TODO: построение дерева и запись сжатого файла
-    throw std::runtime_error("кодирование ещё не реализовано");
+    std::cout << "Дерево построено, узлов: " << tree.size() << "\n";
+    // TODO: запись сжатого файла
+    throw std::runtime_error("запись сжатого файла ещё не реализована");
 }
 
 void decode(const std::string& input_path, const std::string& output_path) {
