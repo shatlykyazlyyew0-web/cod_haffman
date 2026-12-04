@@ -152,10 +152,40 @@ void collect_codes(const std::vector<Node>& tree, int node_index,
     }
 }
 
+void write_header(std::ofstream& out, uint64_t original_size,
+                  const std::array<uint64_t, 256>& freq) {
+    out.write(reinterpret_cast<const char*>(&original_size), sizeof(original_size));
+
+    uint16_t unique_count = 0;
+    for (uint64_t f : freq) {
+        if (f > 0) {
+            ++unique_count;
+        }
+    }
+    out.write(reinterpret_cast<const char*>(&unique_count), sizeof(unique_count));
+
+    for (int symbol = 0; symbol < 256; ++symbol) {
+        if (freq[symbol] == 0) {
+            continue;
+        }
+        const auto byte = static_cast<uint8_t>(symbol);
+        const auto count = static_cast<uint32_t>(freq[symbol]);
+        out.put(static_cast<char>(byte));
+        out.write(reinterpret_cast<const char*>(&count), sizeof(count));
+    }
+}
+
+uint64_t file_size(const std::string& path) {
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in) {
+        return 0;
+    }
+    return static_cast<uint64_t>(in.tellg());
+}
+
 }  // namespace
 
 void encode(const std::string& input_path, const std::string& output_path) {
-    (void)output_path;
     std::ifstream in(input_path, std::ios::binary);
     if (!in) {
         throw std::runtime_error("не удалось открыть файл: " + input_path);
@@ -171,9 +201,32 @@ void encode(const std::string& input_path, const std::string& output_path) {
         std::vector<bool> path;
         collect_codes(tree, static_cast<int>(tree.size() - 1), path, codes);
     }
-    std::cout << "Дерево построено, узлов: " << tree.size() << "\n";
-    // TODO: запись сжатого файла
-    throw std::runtime_error("запись сжатого файла ещё не реализована");
+
+    std::ofstream out(output_path, std::ios::binary);
+    if (!out) {
+        throw std::runtime_error("не удалось создать файл: " + output_path);
+    }
+    write_header(out, original_size, freq);
+
+    BitWriter writer(out);
+    in.open(input_path, std::ios::binary);
+    char ch;
+    while (in.get(ch)) {
+        for (bool bit : codes[static_cast<uint8_t>(ch)]) {
+            writer.write_bit(bit);
+        }
+    }
+    writer.flush();
+    in.close();
+    out.close();
+
+    const uint64_t compressed_size = file_size(output_path);
+    std::cout << "Кодирование завершено: " << original_size << " -> "
+              << compressed_size << " байт";
+    if (original_size > 0) {
+        std::cout << " (" << (100.0 * compressed_size / original_size) << "%)";
+    }
+    std::cout << "\n";
 }
 
 void decode(const std::string& input_path, const std::string& output_path) {
