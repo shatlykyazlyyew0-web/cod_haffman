@@ -230,13 +230,59 @@ void encode(const std::string& input_path, const std::string& output_path) {
 }
 
 void decode(const std::string& input_path, const std::string& output_path) {
-    (void)output_path;
     std::ifstream in(input_path, std::ios::binary);
     if (!in) {
         throw std::runtime_error("не удалось открыть файл: " + input_path);
     }
-    // TODO: декодирование
-    throw std::runtime_error("декодирование ещё не реализовано");
+
+    uint64_t original_size = 0;
+    in.read(reinterpret_cast<char*>(&original_size), sizeof(original_size));
+    uint16_t unique_count = 0;
+    in.read(reinterpret_cast<char*>(&unique_count), sizeof(unique_count));
+    if (!in) {
+        throw std::runtime_error("повреждённый заголовок файла");
+    }
+
+    std::array<uint64_t, 256> freq{};
+    for (uint16_t i = 0; i < unique_count; ++i) {
+        const int symbol = in.get();
+        if (symbol == EOF) {
+            throw std::runtime_error("повреждённая таблица частот");
+        }
+        uint32_t count = 0;
+        in.read(reinterpret_cast<char*>(&count), sizeof(count));
+        if (!in) {
+            throw std::runtime_error("повреждённая таблица частот");
+        }
+        freq[static_cast<uint8_t>(symbol)] = count;
+    }
+
+    const auto tree = build_tree(freq);
+    if (original_size > 0 && tree.empty()) {
+        throw std::runtime_error("повреждённые данные: таблица символов пуста");
+    }
+
+    std::ofstream out(output_path, std::ios::binary);
+    if (!out) {
+        throw std::runtime_error("не удалось создать файл: " + output_path);
+    }
+
+    BitReader reader(in);
+    int node_index = static_cast<int>(tree.size()) - 1;
+    for (uint64_t i = 0; i < original_size; ++i) {
+        while (tree[node_index].left != kNoChild || tree[node_index].right != kNoChild) {
+            const bool bit = reader.read_bit();
+            node_index = bit ? tree[node_index].right : tree[node_index].left;
+            if (node_index == kNoChild) {
+                throw std::runtime_error("повреждённый битовый поток");
+            }
+        }
+        out.put(static_cast<char>(tree[node_index].symbol));
+        node_index = static_cast<int>(tree.size()) - 1;
+    }
+    out.close();
+
+    std::cout << "Декодирование завершено: восстановлено " << original_size << " байт\n";
 }
 
 }  // namespace huffman
