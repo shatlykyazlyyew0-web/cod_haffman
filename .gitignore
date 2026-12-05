@@ -1,0 +1,5 @@
+# Артефакты сборки
+*.o
+huffman
+test.huf
+test.out

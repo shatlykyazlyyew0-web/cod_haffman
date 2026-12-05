@@ -1,0 +1,19 @@
+The quick brown fox jumps over the lazy dog.
+Проверка русского текста: съешь же ещё этих мягких французских булок, да выпей чаю.
+
+Huffman coding is a lossless data compression algorithm. It assigns variable-length
+codes to input characters, with shorter codes assigned to more frequent characters.
+The algorithm was published by David Huffman in 1952 while he was a PhD student at MIT.
+
+Алгоритм Хаффмана строит оптимальный префиксный код. Дерево строится снизу вверх:
+на каждом шаге сливаются два узла с наименьшими частотами. Частые символы получают
+короткие коды, редкие — длинные. Благодаря префиксному свойству код однозначно
+декодируется без разделителей.
+
+The output is a binary file containing the frequency table and the bit stream.
+After decoding the restored file must be byte-identical to the original one.
+
+Ещё немного текста, чтобы сжатие было заметно: повторяющиеся слова и символы
+улучшают коэффициент сжатия. Чем чаще встречается символ, тем короче его код.
+aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo pppp
+the the the the and and and and that that that for for for with with with
